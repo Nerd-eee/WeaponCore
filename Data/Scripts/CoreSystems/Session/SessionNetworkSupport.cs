@@ -75,7 +75,7 @@ namespace CoreSystems
             internal bool Unreliable;
             internal bool HasPooledResource;
             internal List<ulong> DeliveredClients;
-            internal ulong[] MustDeliverClients;
+            internal List<ulong> MustDeliverClients; // use Session.I.ULongListPool!!!!
         }
 
         internal class ErrorPacket

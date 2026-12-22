@@ -177,12 +177,14 @@ namespace CoreSystems.Projectiles
                     else 
                     {
                         var pTarget = target.TargetObject as Projectile;
-                        if (pTarget != null && pTarget.State != ProjectileState.Alive) {
+                        if (pTarget != null && pTarget.State != ProjectileState.Alive && pTarget.State != ProjectileState.ClientPhantom) {
                             pTarget.Seekers.Remove(p);
                             target.Reset(Session.I.Tick, Target.States.ProjetileIntercept);
                         }
 
                         var prevPos = p.Position;
+                        if (Session.I.AdvSyncClient && info.AdvSyncFlightController.IsSet)
+                            info.AdvSyncFlightController.Restore(p);
 
                         if (aConst.FeelsGravity && MyUtils.IsValid(p.Gravity) && !MyUtils.IsZero(ref p.Gravity)) 
                         {
@@ -302,10 +304,17 @@ namespace CoreSystems.Projectiles
                                 Velocity = p.Velocity,
                                 PrevVelocity0 = p.PrevVelocity0,
                                 PrevVelocity1 = p.PrevVelocity1,
-                                RandOffsetDir = info.Storage.RandOffsetDir,
-                                OffsetTarget = p.OffsetTarget,
+                                RandOffsetDir = info.Storage.RandOffsetDir == Vector3D.Zero ? null : (Vector3?)info.Storage.RandOffsetDir,
+                                OffsetTarget = p.OffsetTarget == Vector3D.Zero ? null : (Vector3D?)p.OffsetTarget,
                                 AngleVariance = (float)(info.Storage.ApproachInfo?.AngleVariance ?? 0),
-                                InheritedSpeed = aConst.BleedInheritedSpeed ? (float)p.InheritedSpeed : 0
+                                InheritedSpeed = aConst.BleedInheritedSpeed && p.InheritedSpeed != 0 ? (float?)p.InheritedSpeed : null,
+                                RelativeAge = aConst.SyncRelativeAge ? (float?)info.RelativeAge : null,
+                                DistanceTraveled = aConst.SyncDistanceTraveled ? (double?)(info.DistanceTraveled + Math.Abs(Vector3D.Dot(p.Direction, p.TravelMagnitude))) : null,
+                                Health = aConst.SyncHealth ? (float?)info.BaseHealthPool : null,
+                                Frags = aConst.SyncFrags ? (int?)info.Frags : null,
+                                LastFragTime = aConst.SyncFrags ? (float?)info.LastFragTime : null,
+                                Random = aConst.SyncRandomState ? (XorShiftRandomStruct?)info.Random : null,
+                                ApproachChangeCount = aConst.SyncApproachChanges && info.Storage.ApproachInfo != null ? (int?)info.Storage.ApproachInfo.ApproachChangeCount : null
                             });
                         }
 

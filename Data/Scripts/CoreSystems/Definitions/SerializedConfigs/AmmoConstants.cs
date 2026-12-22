@@ -114,6 +114,8 @@ namespace CoreSystems.Support
         public readonly int FragGroupDelay;
         public readonly int DeformDelay;
         public readonly int OffsetTime;
+        public readonly int PositionSyncInterval;
+        public readonly int PositionPatchWindow;
         public readonly uint FakeVoxelHitTicks;
         public readonly bool HasApproaches;
         public readonly bool HasRefund;
@@ -230,9 +232,23 @@ namespace CoreSystems.Support
         public readonly bool FullSync;
         public readonly bool PdDeathSync;
         public readonly bool OnHitDeathSync;
-        public readonly int PositionSyncInterval;
-        public readonly int PositionPatchWindow;
+        public readonly bool SyncApproachChanges;
+        public readonly bool SyncOthers;
+        public readonly bool SyncRandomState;
+        public readonly bool SyncHealth;
+        public readonly bool SyncDistanceTraveled;
+        public readonly bool SyncRelativeAge;
+        public readonly bool SyncFrags;
+        public readonly bool StageSyncRandom;
+        public readonly bool StageSyncAge;
+        public readonly bool StageSyncHealth;
+        public readonly bool StageSyncFrags;
+        public readonly bool ApproachRelHealth;
+        public readonly bool ApproachRelSpawns;
+        public readonly bool ApproachRelAgeDist;
+        public readonly bool ApproachBaselineSync;
         public readonly bool PositionUpdateOnRandomize;
+        public readonly bool UseAltPositionPatch;
         public readonly bool HasFragGroup;
         public readonly bool HasFragment;
         public readonly bool FragmentPattern;
@@ -361,7 +377,7 @@ namespace CoreSystems.Support
         public readonly double OffsetMinRangeSqr;
         public readonly double FutureIntersectionRange;
         public readonly double ShieldHeatScaler;
-
+        public readonly double AltPatchTimeConstants;
         internal AmmoConstants(WeaponSystem.AmmoType ammo, WeaponDefinition wDef, WeaponSystem system, int ammoIndex)
         {
             AmmoIdxPos = ammoIndex;
@@ -617,15 +633,52 @@ namespace CoreSystems.Support
             CanReportTargetStatus = RequiresTarget && system.TrackGrids && !system.DesignatorWeapon && PeakDps > 0;
             DynamicGuidance = ammo.AmmoDef.Trajectory.Guidance != TrajectoryDef.GuidanceType.None && ammo.AmmoDef.Trajectory.Guidance != TrajectoryDef.GuidanceType.TravelTo && !IsBeamWeapon;
 
-            if (CollisionSize > 5 && !Session.I.LocalVersion) Log.Line($"{ammo.AmmoDef.AmmoRound} has large largeCollisionSize: {CollisionSize} meters");
+            if (CollisionSize > 5 && !I.LocalVersion) Log.Line($"{ammo.AmmoDef.AmmoRound} has large largeCollisionSize: {CollisionSize} meters");
 
-            FullSync = ammo.AmmoDef.Sync.Full && Session.I.MpActive;
-            PdDeathSync = FullSync && ammo.AmmoDef.Sync.PointDefense && Health > 0 && !IsBeamWeapon && !Ewar;
-            OnHitDeathSync = FullSync && ammo.AmmoDef.Sync.OnHitDeath && !IsBeamWeapon && !Ewar;
-            PositionSyncInterval = FullSync ? ammo.AmmoDef.Sync.PositionSyncInterval : 0;
-            PositionPatchWindow = FullSync ? ammo.AmmoDef.Sync.PositionPatchWindow : 0;
-            PositionUpdateOnRandomize = FullSync && ammo.AmmoDef.Sync.PositionUpdateOnRandomize;
-            
+            var s = ammo.AmmoDef.Sync;
+            FullSync = s.Full && I.MpActive;
+            PdDeathSync = FullSync && s.PointDefense && Health > 0 && !IsBeamWeapon && !Ewar;
+            OnHitDeathSync = FullSync && s.OnHitDeath && !IsBeamWeapon && !Ewar;
+            PositionSyncInterval = FullSync ? s.PositionSyncInterval : 0;
+            PositionPatchWindow = FullSync ? s.PositionPatchWindow : 0;
+            PositionUpdateOnRandomize = FullSync && s.PositionUpdateOnRandomize;
+            UseAltPositionPatch = FullSync && s.UseAltPositionPatch;
+            AltPatchTimeConstants = s.AltPatchTimeConstants > 0 ? s.AltPatchTimeConstants : 6.0;
+
+            SyncApproachChanges = FullSync && s.SyncApproachChanges && HasApproaches;
+            SyncRandomState = FullSync && s.SyncRandomState;
+            SyncHealth = FullSync && s.SyncHealth && PdDeathSync;
+            SyncDistanceTraveled = FullSync && s.SyncDistanceTraveled;
+            SyncRelativeAge = FullSync && s.SyncRelativeAge;
+            SyncFrags = FullSync && s.SyncFrags && HasFragment;
+            SyncOthers = SyncRandomState || SyncHealth || SyncDistanceTraveled || SyncRelativeAge || SyncFrags;
+
+            if (SyncApproachChanges)
+            {
+                bool usesHealth = false, usesRelHealth = false, usesSpawns = false, usesAgeDist = false, navOffset = false, usesFragTiming = false, usesAbsAge = false;
+                for (int i = 0; i < Approaches.Length; i++)
+                {
+                    var a = Approaches[i];
+                    usesHealth |= a.UsesHealth;
+                    usesRelHealth |= a.UsesRelHealth;
+                    usesSpawns |= a.UsesSpawns;
+                    usesAgeDist |= a.UsesAgeDist;
+                    usesAbsAge |= a.UsesAbsAge;
+                    usesFragTiming |= a.UsesFragTiming;
+                    navOffset |= a.OffsetMinRadius > 0 && a.OffsetTime > 0;
+                }
+
+                ApproachRelHealth = usesRelHealth;
+                ApproachRelSpawns = usesSpawns;
+                ApproachRelAgeDist = usesAgeDist;
+                ApproachBaselineSync = usesRelHealth || usesSpawns || usesAgeDist;
+
+                StageSyncHealth = usesHealth;
+                StageSyncFrags = TimedFragments || usesSpawns || usesFragTiming;
+                StageSyncRandom = HasFragment || navOffset;
+                StageSyncAge = StageSyncRandom || StageSyncFrags || usesAbsAge;
+            }
+
             ProjectilesFirst = system.ProjectilesFirst;
 
             PFlags(ammo, out ProjectileTags);
@@ -2227,6 +2280,14 @@ namespace CoreSystems.Support
         public readonly int ModelRotateTime;
 
         public readonly float ModelMaximumAngleToRotate;
+
+        public readonly bool UsesHealth;
+        public readonly bool UsesRelHealth;
+        public readonly bool UsesSpawns;
+        public readonly bool UsesFragTiming;
+        public readonly bool UsesAgeDist;
+        public readonly bool UsesAbsAge;
+        public readonly bool ReadsOwnStoredEnd;
         public ApproachConstants(WeaponSystem.AmmoType ammo, int index, WeaponDefinition wDef)
         {
             var def = ammo.AmmoDef.Trajectory.Approaches[index];
@@ -2323,8 +2384,63 @@ namespace CoreSystems.Support
             ModFutureStep = futureStepLimit;
             GetOperators(def, out StartAnd, out EndAnd);
 
+
             DeAccelMulti = def.DeAccelMulti != 0 ? def.DeAccelMulti : 1d;
             TotalAccelMultiSq = def.TotalAccelMulti > 0 ? def.TotalAccelMulti * def.TotalAccelMulti : 1d;
+
+            bool usesHealth = false, usesRelHealth = false, usesSpawns = false, usesFragTiming = false, usesAbsAge = false, usesAgeDist = PushLeadByTravelDistance;
+            var conditions = new[] { StartCon1, StartCon2, EndCon1, EndCon2, EndCon3, EndCon4, EndCon5 };
+            for (int i = 0; i < conditions.Length; i++)
+            {
+                switch (conditions[i])
+                {
+                    case TrajectoryDef.ApproachDef.Conditions.RelativeHealthLost:
+                        usesRelHealth = true;
+                        usesHealth = true;
+                        break;
+                    case TrajectoryDef.ApproachDef.Conditions.HealthRemaining:
+                        usesHealth = true;
+                        break;
+                    case TrajectoryDef.ApproachDef.Conditions.RelativeSpawns:
+                        usesSpawns = true;
+                        break;
+                    case TrajectoryDef.ApproachDef.Conditions.NextTimedSpawn:
+                    case TrajectoryDef.ApproachDef.Conditions.SinceTimedSpawn:
+                        usesFragTiming = true;
+                        break;
+                    case TrajectoryDef.ApproachDef.Conditions.Lifetime:
+                    case TrajectoryDef.ApproachDef.Conditions.Deadtime:
+                        usesAbsAge = true;
+                        break;
+                    case TrajectoryDef.ApproachDef.Conditions.RelativeLifetime:
+                    case TrajectoryDef.ApproachDef.Conditions.RelativeDeadtime:
+                    case TrajectoryDef.ApproachDef.Conditions.MinTravelRequired:
+                    case TrajectoryDef.ApproachDef.Conditions.MaxTravelRequired:
+                        usesAgeDist = true;
+                        break;
+                }
+            }
+
+            UsesHealth = usesHealth;
+            UsesRelHealth = usesRelHealth;
+            UsesSpawns = usesSpawns;
+            UsesFragTiming = usesFragTiming;
+            UsesAgeDist = usesAgeDist;
+            UsesAbsAge = usesAbsAge;
+
+            ReadsOwnStoredEnd = StoredEndId == index && (
+                Forward == TrajectoryDef.ApproachDef.FwdRelativeTo.ForwardStoredEndDontUse || 
+                Forward == TrajectoryDef.ApproachDef.FwdRelativeTo.ForwardStoredEndPosition || 
+                Forward == TrajectoryDef.ApproachDef.FwdRelativeTo.ForwardStoredEndLocalPosition || 
+                Up == TrajectoryDef.ApproachDef.UpRelativeTo.UpStoredEndDontUse || 
+                Up == TrajectoryDef.ApproachDef.UpRelativeTo.UpStoredEndPosition || 
+                Up == TrajectoryDef.ApproachDef.UpRelativeTo.UpStoredEndLocalPosition || 
+                IsStoredEnd(PositionB) || IsStoredEnd(PositionC) || IsStoredEnd(Elevation));
+        }
+
+        private static bool IsStoredEnd(TrajectoryDef.ApproachDef.RelativeTo r)
+        {
+            return r == TrajectoryDef.ApproachDef.RelativeTo.StoredEndDontUse || r == TrajectoryDef.ApproachDef.RelativeTo.StoredEndPosition || r == TrajectoryDef.ApproachDef.RelativeTo.StoredEndLocalPosition;
         }
 
         private static void GetOperators(TrajectoryDef.ApproachDef def, out bool startAnd, out bool endAnd)
@@ -2384,6 +2500,7 @@ namespace CoreSystems.Support
                     }
 
                     
+                    var fixedWeight = item.Weight.Start == item.Weight.End;
                     var mod1Enabled = end1 && !MyUtils.IsZero(item.End1WeightMod);
                     var mod2Enabled = end2 && !MyUtils.IsZero(item.End2WeightMod);
                     var mod3Enabled = end3 && !MyUtils.IsZero(item.End3WeightMod);
@@ -2391,12 +2508,12 @@ namespace CoreSystems.Support
                     var mod5Enabled = end5 && !MyUtils.IsZero(item.End5WeightMod);
 
                     // beygone if statement horde
-                    float rng = !(mod1Enabled || mod2Enabled || mod3Enabled || mod4Enabled || mod5Enabled) ? info.Random.Range(item.Weight.Start, item.Weight.End) : float.MinValue;
-                    var rng1 = mod1Enabled ? (float)info.Random.Range(item.Weight.Start * item.End1WeightMod, item.Weight.End * item.End1WeightMod) : float.MinValue;
-                    var rng2 = mod2Enabled ? (float)info.Random.Range(item.Weight.Start * item.End2WeightMod, item.Weight.End * item.End2WeightMod) : float.MinValue;
-                    var rng3 = mod3Enabled ? (float)info.Random.Range(item.Weight.Start * item.End3WeightMod, item.Weight.End * item.End3WeightMod) : float.MinValue;
-                    var rng4 = mod4Enabled ? (float)info.Random.Range(item.Weight.Start * item.End4WeightMod, item.Weight.End * item.End4WeightMod) : float.MinValue;
-                    var rng5 = mod5Enabled ? (float)info.Random.Range(item.Weight.Start * item.End5WeightMod, item.Weight.End * item.End5WeightMod) : float.MinValue;
+                    float rng = !(mod1Enabled || mod2Enabled || mod3Enabled || mod4Enabled || mod5Enabled) ? (fixedWeight ? item.Weight.Start : info.Random.Range(item.Weight.Start, item.Weight.End)) : float.MinValue;
+                    var rng1 = mod1Enabled ? (float)(fixedWeight ? item.Weight.Start * item.End1WeightMod : info.Random.Range(item.Weight.Start * item.End1WeightMod, item.Weight.End * item.End1WeightMod)) : float.MinValue;
+                    var rng2 = mod2Enabled ? (float)(fixedWeight ? item.Weight.Start * item.End2WeightMod : info.Random.Range(item.Weight.Start * item.End2WeightMod, item.Weight.End * item.End2WeightMod)) : float.MinValue;
+                    var rng3 = mod3Enabled ? (float)(fixedWeight ? item.Weight.Start * item.End3WeightMod : info.Random.Range(item.Weight.Start * item.End3WeightMod, item.Weight.End * item.End3WeightMod)) : float.MinValue;
+                    var rng4 = mod4Enabled ? (float)(fixedWeight ? item.Weight.Start * item.End4WeightMod : info.Random.Range(item.Weight.Start * item.End4WeightMod, item.Weight.End * item.End4WeightMod)) : float.MinValue;
+                    var rng5 = mod5Enabled ? (float)(fixedWeight ? item.Weight.Start * item.End5WeightMod : info.Random.Range(item.Weight.Start * item.End5WeightMod, item.Weight.End * item.End5WeightMod)) : float.MinValue;
                     if (mod1Enabled || mod2Enabled || mod3Enabled || mod4Enabled || mod5Enabled)
                         rng = Math.Max(rng, Math.Max(rng1, Math.Max(rng2, Math.Max(rng3, Math.Max(rng4, rng5)))));
 

@@ -115,6 +115,7 @@ namespace CoreSystems.Projectiles
                         spawnPacket.TargetInfo = AdvSyncTargetInfo.FromProjectile(p);
                         spawnPacket.SpawnDepth = 0;
                         spawnPacket.RandomState = info.Random;
+                        spawnPacket.OriginUp = muzzle.UpDirection;
                     
                         Session.I.PacketsToClient.Add(new Session.PacketInfo
                         {

@@ -275,6 +275,12 @@ namespace CoreSystems
                             Log.Line(s);
                         }
                         break;
+                    case PacketType.AdvProjectileStageSync:
+                        HandleAdvProjStagePacket(packetObj);
+                        break;
+                    case PacketType.ApproachStartStorageSync:
+                        HandleApproachStartStorageSync(packetObj);
+                        break;
                     case PacketType.Invalid:
                     {
                         Log.Line($"invalid packet: {packetObj.PacketSize} - {packetObj.Packet.PType}");
@@ -554,9 +560,15 @@ namespace CoreSystems
                 {
                     continue;
                 }
-                
-                // P.S. These results can be memoized, but I doubt it would actually matter.
-                GetPlayersInRangeForPacket(packetEntry.TopEntity, players);
+                // tbh should really just combine these loops and use steam id
+                var clients = pro.Info.AdvSyncClients;
+                for (var clientIndex = 0; clientIndex < clients.Count; clientIndex++)
+                {
+                    long playerId;
+                    PlayerMap clientMap;
+                    if (SteamToPlayer.TryGetValue(clients[clientIndex], out playerId) && Players.TryGetValue(playerId, out clientMap))
+                        players.Add(clientMap);
+                }
 
                 for (var playerIndex = 0; playerIndex < players.Count; playerIndex++)
                 {
@@ -611,10 +623,17 @@ namespace CoreSystems
                             Velocity = Vector3.Lerp(newFrame.Velocity, oldFrame.Velocity, t),
                             PrevVelocity0 = Vector3.Lerp(newFrame.PrevVelocity0, oldFrame.PrevVelocity0, t),
                             PrevVelocity1 = Vector3.Lerp(newFrame.PrevVelocity1, oldFrame.PrevVelocity1, t),
-                            InheritedSpeed = MathHelper.Lerp(newFrame.InheritedSpeed, oldFrame.InheritedSpeed, (float)t)
+                            InheritedSpeed = newFrame.InheritedSpeed.HasValue || oldFrame.InheritedSpeed.HasValue ? (float?)MathHelper.Lerp(newFrame.InheritedSpeed ?? 0, oldFrame.InheritedSpeed ?? 0, (float)t) : null,
+                            RelativeAge = newFrame.RelativeAge.HasValue && oldFrame.RelativeAge.HasValue ? (float?)MathHelper.Lerp(newFrame.RelativeAge.Value, oldFrame.RelativeAge.Value, (float)t) : newFrame.RelativeAge,
+                            DistanceTraveled = newFrame.DistanceTraveled.HasValue && oldFrame.DistanceTraveled.HasValue ? (double?)(newFrame.DistanceTraveled.Value + (oldFrame.DistanceTraveled.Value - newFrame.DistanceTraveled.Value) * t) : newFrame.DistanceTraveled,
+                            Health = newFrame.Health,
+                            Frags = newFrame.Frags,
+                            LastFragTime = newFrame.LastFragTime,
+                            Random = newFrame.Random
                         };
                     }
-                    
+                    adjustedFrame.Random = buffer.GetHistory(0).Random;
+                    adjustedFrame.ApproachChangeCount = buffer.GetHistory(0).ApproachChangeCount;
                     batch.Enqueue(adjustedFrame);
                 }
 
@@ -759,7 +778,18 @@ namespace CoreSystems
                             bytesRewrite = MyAPIGateway.Utilities.SerializeToBinary((Packet)packetInfo.Function(packet, steamId));
                         }
                         
-                        var sendPacket = notSender && (packetInfo.Entity == null || mustDeliver != null && Array.IndexOf(mustDeliver, steamId) >= 0);
+                        var sendPacket = notSender && packetInfo.Entity == null;
+                        if (notSender && !sendPacket && mustDeliver != null)
+                        {
+                            for (var j = 0; j < mustDeliver.Count; j++) // why is this faster than List.Contains :(
+                            {
+                                if (mustDeliver[j] == steamId)
+                                {
+                                    sendPacket = true;
+                                    break;
+                                }
+                            }
+                        }
                         if (!sendPacket && !skipPlayer && notSender)
                         {
                             HashSet<long> entityIds;
@@ -794,6 +824,12 @@ namespace CoreSystems
                             packetInfo.DeliveredClients?.Add(steamId);
                         }
                     }
+                }
+
+                if (mustDeliver != null)
+                {
+                    mustDeliver.Clear();
+                    ULongListPool.Return(mustDeliver);
                 }
             }
 
@@ -924,6 +960,14 @@ namespace CoreSystems
                         PacketWeaponHeatSyncPool.Push((WeaponHeatSyncPacket)pInfo.Packet);
                         break;
                     }
+                    case PacketType.AdvProjectileStageSync:
+                        pInfo.Packet.CleanUp();
+                        AdvProjectileStageSyncPacketPool.Return((AdvProjectileStageSyncPacket)pInfo.Packet);
+                        break;
+                    case PacketType.ApproachStartStorageSync:
+                        pInfo.Packet.CleanUp();
+                        ApproachStartStorageSyncPacketPool.Return((ApproachStartStorageSyncPacket)pInfo.Packet);
+                        break;
                     default:
                     {
                         if (pInfo.HasPooledResource)

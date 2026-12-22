@@ -89,6 +89,12 @@ namespace CoreSystems
                     CleanClientPackets();
             }
 
+            if (PendingStagePackets.Count > 0)
+                DrainPendingStagePackets();
+
+            if (Tick60 && PendingApproachStarts.Count > 0)
+                CleanPendingApproachStarts();
+
             if (IsServer) {
                 if (Tick60) AcqManager.Observer();
                 if (Tick600) AcqManager.ReorderSleep();

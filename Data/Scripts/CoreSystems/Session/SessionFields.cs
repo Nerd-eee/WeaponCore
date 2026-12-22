@@ -115,6 +115,9 @@ namespace CoreSystems
         internal readonly MyConcurrentPool<AdvProjectileSpawnPacket> AdvProjectileSpawnPacketPool = new MyConcurrentPool<AdvProjectileSpawnPacket>(32);
         internal readonly MyConcurrentPool<AdvProjectileDeathPacket> AdvProjectileDeathPacketPool = new MyConcurrentPool<AdvProjectileDeathPacket>(32);
         internal readonly MyConcurrentPool<AdvProjectileUpdateTargetPacket> AdvProjectileUpdateTargetPacketPool = new MyConcurrentPool<AdvProjectileUpdateTargetPacket>(32);
+        internal readonly MyConcurrentPool<AdvProjectileStageSyncPacket> AdvProjectileStageSyncPacketPool = new MyConcurrentPool<AdvProjectileStageSyncPacket>(32);
+        internal readonly MyConcurrentPool<ApproachStartStorageSyncPacket> ApproachStartStorageSyncPacketPool = new MyConcurrentPool<ApproachStartStorageSyncPacket>(32);
+        internal readonly MyConcurrentPool<List<ulong>> ULongListPool = new MyConcurrentPool<List<ulong>>(32);
         internal readonly Stack<GridGroupMap> GridGroupMapPool = new Stack<GridGroupMap>(64);
 
         internal readonly Stack<Dictionary<object, Weapon>> TrackingDictPool = new Stack<Dictionary<object, Weapon>>();
@@ -202,6 +205,9 @@ namespace CoreSystems
         internal readonly Dictionary<WeaponDefinition, CoreSettings.ServerSettings.WeaponOverride> WeaponValuesMap = new Dictionary<WeaponDefinition, CoreSettings.ServerSettings.WeaponOverride>();
         internal readonly Dictionary<ulong, Projectile> MonitoredProjectiles = new Dictionary<ulong, Projectile>();
         internal readonly Dictionary<ulong, Projectile> ProjectilesByNetId = new Dictionary<ulong, Projectile>();
+        internal readonly Dictionary<ulong, List<PendingStagePacket>> PendingStagePackets = new Dictionary<ulong, List<PendingStagePacket>>();
+        internal readonly Dictionary<ulong, List<PendingApproachStart>> PendingApproachStarts = new Dictionary<ulong, List<PendingApproachStart>>();
+        internal readonly MyConcurrentPool<List<PendingApproachStart>> PendingApproachListPool = new MyConcurrentPool<List<PendingApproachStart>>(32, a => a.Clear());
 
         internal float ClientOwlTicks;
         internal double RateCompensation = 1;
