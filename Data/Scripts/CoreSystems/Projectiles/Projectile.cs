@@ -1,6 +1,7 @@
 using CoreSystems.Support;
 using Jakaria.API;
 using Sandbox.Game.Entities;
+using Sandbox.ModAPI;
 using Sandbox.ModAPI.Ingame;
 using System;
 using System.Collections.Generic;
@@ -604,7 +605,7 @@ namespace CoreSystems.Projectiles
                 var lineCheck = new LineD(Position, TargetPosition);
                 startTrack = aConst.NoTargetApproach || !new MyOrientedBoundingBoxD(coreParent.PositionComp.LocalAABB, coreParent.PositionComp.WorldMatrixRef).Intersects(ref lineCheck).HasValue;
             }
-
+            var useLegacy = false;
             if (startTrack)
             {
                 s.SmartReady = true;
@@ -893,12 +894,38 @@ namespace CoreSystems.Projectiles
                         offset = true;
                     }
                 }
-
+                var clampedDirection = Direction;
                 if (accelMpsMulti > 0)
                 {
-                    var maxRotationsPerTickInRads = aConst.MaxLateralThrust;
+                    if (aConst.MissileGuidanceInDegreeesPerSecondThatActuallyWorksIPromise)
+                    {
+                        var commandNorm = Vector3D.Normalize(commandedAccel);
+                        var dot = Vector3D.Dot(Direction, commandNorm);
+                        if (offset || dot < 0.99127335)//!Within one degree
+                        {
+                            var theta = Math.Acos(dot);
+                            if (theta == 0)
+                                theta = double.Epsilon;
 
-                    if (aConst.AdvancedSmartSteering)
+                            if (theta <= aConst.MaxTurnRate) //Commanded direction within maximum rad/tick change
+                            {
+                                clampedDirection = commandNorm;
+                            }
+                            else //Clamp directional change to max rad/tick change
+                            {
+                                var axis = Vector3D.Cross(Direction, commandNorm);
+                                if (axis.LengthSquared() < 1e-10f)
+                                    axis = Vector3D.Cross(Direction, Math.Abs(Direction.X) < 0.9f ? Vector3D.UnitX : Vector3D.UnitY);
+                                var axisNorm = Vector3D.Normalize(axis);
+                                var rotQuat = QuaternionD.CreateFromAxisAngle(axisNorm, aConst.MaxTurnRate);
+                                clampedDirection = Vector3D.Transform(Direction, rotQuat);
+                            }
+                            proposedVel = Velocity + clampedDirection * accelMpsMulti * Session.I.DeltaStepConst;
+                        }
+                        else //Fallback to going straight
+                            proposedVel = Velocity + Direction * accelMpsMulti * Session.I.DeltaStepConst;
+                    }
+                    else if (aConst.AdvancedSmartSteering)
                     {
                         if (fastEnoughToTurn)
                         {
@@ -908,10 +935,11 @@ namespace CoreSystems.Projectiles
                         }
                         else
                             proposedVel = Velocity + (commandedAccel * Session.I.DeltaStepConst);
+                        useLegacy = true;
                     }
-                    else
+                    else if (aConst.MaxLateralThrust < 1)
                     {
-                        if (maxRotationsPerTickInRads < 1 && fastEnoughToTurn)
+                        if (fastEnoughToTurn)
                         {
                             var commandNorm = Vector3D.Normalize(commandedAccel);
 
@@ -922,26 +950,38 @@ namespace CoreSystems.Projectiles
                                 if (radPerTickDelta == 0)
                                     radPerTickDelta = double.Epsilon;
 
-                                if (radPerTickDelta > maxRotationsPerTickInRads && dot > 0)
+                                if (radPerTickDelta > aConst.MaxLateralThrust && dot > 0)
                                     commandedAccel = commandNorm * (accelMpsMulti * Math.Abs(radPerTickDelta / MathHelperD.Pi - 1));
                             }
                         }
                         proposedVel = Velocity + (commandedAccel * Session.I.DeltaStepConst);
+                        useLegacy = true;
                     }
+                    else //original fallthrough case
+                    {
+                        proposedVel = Velocity + (commandedAccel * Session.I.DeltaStepConst);
+                        useLegacy = true;
+                    }
+
 
                     Vector3D moddedAccel;
                     if (aConst.CheckFutureIntersection && !disableAvoidance && session.Tick - 1 == s.Obstacle.LastSeenTick && AvoidObstacle(Position + proposedVel, missileToTargetNorm, accelMpsMulti, out moddedAccel))
                         proposedVel = moddedAccel;
 
-                    Vector3D.Normalize(ref proposedVel, out Direction);
+                    if (useLegacy)
+                        Vector3D.Normalize(ref proposedVel, out Direction);
+                    else
+                    {
+                        if (Vector3D.DistanceSquared(Direction, clampedDirection) > 1)//Directional inversion case if projectile sliding backward due to inherited ship velocity
+                            Direction = -clampedDirection;
+                        else
+                            Direction = clampedDirection;
+                    }
                 }
-                #endregion
             }
             else if (!aConst.AccelClearance || s.SmartReady)
-            {
-                proposedVel = Velocity + (Direction * (aConst.DeltaVelocityPerTick * Session.I.DeltaTimeRatio));
-            }
-
+                proposedVel = Velocity + Direction * aConst.DeltaVelocityPerTick * Session.I.DeltaTimeRatio;
+            #endregion
             VelocityLengthSqr = proposedVel.LengthSquared();
             if (aConst.BleedInheritedSpeed && InheritedSpeed > 0)
             {
@@ -968,13 +1008,13 @@ namespace CoreSystems.Projectiles
                 else if (speedCap < 0)
                     speedCap = 0;
             }
-            if (VelocityLengthSqr > speedCap * speedCap) {
+            if (VelocityLengthSqr > speedCap * speedCap) 
+            {
+                proposedVel = (useLegacy ? Direction : Vector3D.Normalize(proposedVel)) * speedCap; //Decoupled Direction except for legacy
                 VelocityLengthSqr = proposedVel.LengthSquared();
-                proposedVel = Direction * speedCap;
             }
             else
                 Info.TotalAcceleration += (proposedVel - PrevVelocity1).LengthSquared();
-
             PrevVelocity0 = PrevVelocity1;
             PrevVelocity1 = Velocity;
             if (Info.TotalAcceleration > totalAccelSq)
