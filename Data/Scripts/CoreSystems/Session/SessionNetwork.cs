@@ -6,6 +6,7 @@ using CoreSystems.Projectiles;
 using CoreSystems.Support;
 using Sandbox.Game.Entities;
 using Sandbox.ModAPI;
+using VRage.Game.ModAPI;
 using VRage.Game.Entity;
 using VRageMath;
 using WeaponCore.Data.Scripts.CoreSystems.Support;
@@ -550,7 +551,6 @@ namespace CoreSystems
              * Builds a queue of packets for each client.
              * The states recorded in the queue are rolled back in time by each client's estimated OWL, with some applied interpolation (for the OWL smoothing).
              */
-            var players = new List<PlayerMap>();
             foreach (var packetEntry in AdvProjectilePositionFramesByNetId.Values)
             {
                 var pro = packetEntry.Pro;
@@ -560,32 +560,23 @@ namespace CoreSystems
                 {
                     continue;
                 }
-                // tbh should really just combine these loops and use steam id
                 var clients = pro.Info.AdvSyncClients;
                 for (var clientIndex = 0; clientIndex < clients.Count; clientIndex++)
                 {
-                    long playerId;
-                    PlayerMap clientMap;
-                    if (SteamToPlayer.TryGetValue(clients[clientIndex], out playerId) && Players.TryGetValue(playerId, out clientMap))
-                        players.Add(clientMap);
-                }
-
-                for (var playerIndex = 0; playerIndex < players.Count; playerIndex++)
-                {
-                    var playerMap = players[playerIndex];
+                    var steamId = clients[clientIndex];
                     
                     Queue<AdvProjectilePositionFrame> batch;
-                    if (!AdvProjectilePositionQueueByPlayerMap.TryGetValue(playerMap, out batch))
+                    if (!AdvProjectilePositionQueueBySteamId.TryGetValue(steamId, out batch))
                     {
                         batch = AdvProjectilePositionQueuePool.Count > 0
                             ? AdvProjectilePositionQueuePool.Pop()
                             : new Queue<AdvProjectilePositionFrame>();
                         
-                        AdvProjectilePositionQueueByPlayerMap.Add(playerMap, batch);
+                        AdvProjectilePositionQueueBySteamId.Add(steamId, batch);
                     }
 
                     TickLatency latency;
-                    if (!PlayerTickLatency.TryGetValue(playerMap.Player.SteamUserId, out latency))
+                    if (!PlayerTickLatency.TryGetValue(steamId, out latency))
                     {
                         latency = new TickLatency
                         {
@@ -636,8 +627,6 @@ namespace CoreSystems
                     adjustedFrame.ApproachChangeCount = buffer.GetHistory(0).ApproachChangeCount;
                     batch.Enqueue(adjustedFrame);
                 }
-
-                players.Clear();
             }
             
             AdvProjectilePositionFramesByNetId.Clear();
@@ -652,9 +641,9 @@ namespace CoreSystems
             /*
              * Chunks the queues to a limited binary size for unreliable transport and sends packets stamped with a sequence ID.
              */
-            foreach (var kvp in AdvProjectilePositionQueueByPlayerMap)
+            foreach (var kvp in AdvProjectilePositionQueueBySteamId)
             {
-                var player = kvp.Key;
+                var steamId = kvp.Key;
                 var queue = kvp.Value;
 
                 while (queue.Count > 0)
@@ -668,7 +657,7 @@ namespace CoreSystems
                         MyModAPIHelper.MyMultiplayer.Static.SendMessageTo(
                             ClientPacketId, 
                             MyAPIGateway.Utilities.SerializeToBinary(protoContainer),
-                            player.Player.SteamUserId,
+                            steamId,
                             false
                         );
                         
@@ -681,17 +670,17 @@ namespace CoreSystems
             
             protoContainer.CleanUp();
             
-            AdvProjectilePositionQueueByPlayerMap.Clear();
+            AdvProjectilePositionQueueBySteamId.Clear();
         }
 
         // Extracted legacy logic from that method.
-        internal void GetPlayersInRangeForPacket(MyEntity contextEntity, List<PlayerMap> results)
+        internal void GetPlayersInRangeForPacket(MyEntity contextEntity, List<IMyPlayer> results)
         {
              var entityId = contextEntity?.GetTopMostParent().EntityId ?? -1;
              
              foreach (var p in Players.Values)
              {
-                 var steamId = p.Player.SteamUserId;
+                 var steamId = p.SteamUserId;
                  var sendPacket = contextEntity == null;
                 
                  if (!sendPacket)
@@ -712,7 +701,7 @@ namespace CoreSystems
                          CoreComponent comp;
                          var notGrid = !(contextEntity is MyCubeBlock);
                          var entity = notGrid && IdToCompMap.TryGetValue(contextEntity.EntityId, out comp) ? comp.TopEntity : contextEntity.GetTopMostParent();
-                         if (entity != null && EntityToMasterAi.TryGetValue(entity, out rootAi) && PlayerEntityIdInRange[p.Player.SteamUserId].Contains(rootAi.TopEntity.EntityId))
+                         if (entity != null && EntityToMasterAi.TryGetValue(entity, out rootAi) && PlayerEntityIdInRange[steamId].Contains(rootAi.TopEntity.EntityId))
                          {
                              sendPacket = true;
                          }
@@ -763,12 +752,12 @@ namespace CoreSystems
                 else
                 {
                     var entityId = packetInfo.Entity?.GetTopMostParent().EntityId ?? -1;
-                    foreach (var p in Players.Values)
+                    foreach (var p in Players)
                     {
-                        var steamId = p.Player.SteamUserId;
+                        var steamId = p.Value.SteamUserId;
                         var notSender = steamId != packet.SenderId;
                         
-                        var specialPlayer = sPlayerId == p.PlayerId;
+                        var specialPlayer = sPlayerId == p.Key;
                         var skipPlayer = hasSkipPlayer && specialPlayer;
 
                         byte[] bytesRewrite = null;
@@ -805,7 +794,7 @@ namespace CoreSystems
                                     CoreComponent comp;
                                     var notGrid = packetInfo.Entity != null && !(packetInfo.Entity is MyCubeBlock);
                                     var entity = notGrid && IdToCompMap.TryGetValue(packetInfo.Entity.EntityId, out comp) ? comp.TopEntity : packetInfo.Entity.GetTopMostParent();
-                                    if (entity != null && EntityToMasterAi.TryGetValue(entity, out rootAi) && PlayerEntityIdInRange[p.Player.SteamUserId].Contains(rootAi.TopEntity.EntityId))
+                                    if (entity != null && EntityToMasterAi.TryGetValue(entity, out rootAi) && PlayerEntityIdInRange[steamId].Contains(rootAi.TopEntity.EntityId))
                                     {
                                         sendPacket = true;
                                     }
@@ -818,7 +807,7 @@ namespace CoreSystems
                             MyModAPIHelper.MyMultiplayer.Static.SendMessageTo(
                                 ClientPacketId, 
                                 rewrite ? bytesRewrite : bytes,
-                                p.Player.SteamUserId,
+                                steamId,
                                 reliable
                             );
                             packetInfo.DeliveredClients?.Add(steamId);

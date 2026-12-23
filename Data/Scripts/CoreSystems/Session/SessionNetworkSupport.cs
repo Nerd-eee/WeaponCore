@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CoreSystems.Platform;
 using CoreSystems.Support;
 using VRage.Game.Entity;
+using VRage.Game.ModAPI;
 using VRageMath;
 using WeaponCore.Data.Scripts.CoreSystems.Support;
 using static CoreSystems.Platform.ControlSys;
@@ -697,9 +698,9 @@ namespace CoreSystems
         internal void SendClientNotify(long id, string message, bool singleClient = false, string color = null, int duration = 0, bool soundClick = false)
         {
             ulong senderId = 0;
-            PlayerMap player = null;
+            IMyPlayer player = null;
             if (singleClient && Players.TryGetValue(id, out player))
-                senderId = player.Player.SteamUserId;
+                senderId = player.SteamUserId;
 
             PacketsToClient.Add(new PacketInfo
             {

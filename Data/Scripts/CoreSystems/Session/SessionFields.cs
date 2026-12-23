@@ -13,6 +13,7 @@ using ParallelTasks;
 using Sandbox.Common.ObjectBuilders;
 using Sandbox.Game;
 using Sandbox.Game.Entities;
+using Sandbox.Game.EntityComponents;
 using Sandbox.ModAPI;
 using Sandbox.ModAPI.Interfaces.Terminal;
 using Sandbox.ModAPI.Weapons;
@@ -149,7 +150,8 @@ namespace CoreSystems
         internal readonly ConcurrentDictionary<IMyAutomaticRifleGun, byte> DelayedHandWeaponsSpawn = new ConcurrentDictionary<IMyAutomaticRifleGun, byte>();
         internal readonly ConcurrentDictionary<MyEntity, Ai> EntityToMasterAi = new ConcurrentDictionary<MyEntity, Ai>();
         internal readonly ConcurrentDictionary<MyEntity, Ai> EntityAIs = new ConcurrentDictionary<MyEntity, Ai>();
-        internal readonly ConcurrentDictionary<long, PlayerMap> Players = new ConcurrentDictionary<long, PlayerMap>();
+        internal readonly ConcurrentDictionary<long, IMyPlayer> Players = new ConcurrentDictionary<long, IMyPlayer>();
+        internal readonly MyTargetFocusComponentDefinition TargetFocusDef = new MyTargetFocusComponentDefinition { AngularToleranceFromCrosshair = 25, FocusSearchMaxDistance = 0 }; // 0 distance is temp
         internal readonly ConcurrentDictionary<long, IMyCharacter> Admins = new ConcurrentDictionary<long, IMyCharacter>();
         internal readonly ConcurrentDictionary<IMyCharacter, IMyPlayer> AdminMap = new ConcurrentDictionary<IMyCharacter, IMyPlayer>();
         internal readonly ConcurrentDictionary<MyCubeGrid, ConcurrentDictionary<WeaponDefinition.TargetingDef.BlockTypes, ConcurrentCachingList<MyCubeBlock>>> GridToBlockTypeMap = new ConcurrentDictionary<MyCubeGrid, ConcurrentDictionary<WeaponDefinition.TargetingDef.BlockTypes, ConcurrentCachingList<MyCubeBlock>>>();
@@ -196,7 +198,7 @@ namespace CoreSystems
         #region Adv Sync Position Networking Fields
         internal readonly Dictionary<ulong, AdvProjectilePositionSyncEntry>  AdvProjectilePositionFramesByNetId = new Dictionary<ulong, AdvProjectilePositionSyncEntry>();
         internal readonly Stack<Queue<AdvProjectilePositionFrame>> AdvProjectilePositionQueuePool = new Stack<Queue<AdvProjectilePositionFrame>>();
-        internal readonly Dictionary<PlayerMap, Queue<AdvProjectilePositionFrame>> AdvProjectilePositionQueueByPlayerMap = new Dictionary<PlayerMap, Queue<AdvProjectilePositionFrame>>();
+        internal readonly Dictionary<ulong, Queue<AdvProjectilePositionFrame>> AdvProjectilePositionQueueBySteamId = new Dictionary<ulong, Queue<AdvProjectilePositionFrame>>();
         #endregion
         internal readonly Dictionary<long, CoreComponent> IdToCompMap = new Dictionary<long, CoreComponent>();
         internal readonly Dictionary<string, MyKeys> KeyMap = new Dictionary<string, MyKeys>();
