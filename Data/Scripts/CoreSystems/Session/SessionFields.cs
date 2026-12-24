@@ -184,6 +184,7 @@ namespace CoreSystems
         internal readonly Dictionary<string, MyDefinitionId> CoreSystemsDefs = new Dictionary<string, MyDefinitionId>();
         internal readonly Dictionary<string, MyDefinitionId> NpcSafeWeaponDefs = new Dictionary<string, MyDefinitionId>();
         internal readonly Dictionary<uint, Weapon> WeaponLookUp = new Dictionary<uint, Weapon>();
+        internal readonly Dictionary<uint, Fragment> FragmentLaunchers = new Dictionary<uint, Fragment>();
         internal readonly Dictionary<string, MyStringHash> SubTypeIdHashMap = new Dictionary<string, MyStringHash>();
         internal readonly Dictionary<MyDefinitionId, MyStringHash> VanillaIds = new Dictionary<MyDefinitionId, MyStringHash>(MyDefinitionId.Comparer);
         internal readonly Dictionary<MyStringHash, MyDefinitionId> VanillaCoreIds = new Dictionary<MyStringHash, MyDefinitionId>(MyStringHash.Comparer);

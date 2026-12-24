@@ -583,9 +583,56 @@ namespace CoreSystems
             Weapon w;
             if (!WeaponLookUp.TryGetValue(spawn.WeaponId, out w) || w.Comp?.Ai == null || w.Comp.Platform.State != CorePlatform.PlatformState.Ready)
             {
+                Fragment launcher;
+                if (spawn.SpawnDepth > 0 && FragmentLaunchers.TryGetValue(spawn.WeaponId, out launcher) && spawn.AmmoIndex >= 0 && spawn.AmmoIndex < launcher.Weapon.System.AmmoTypes.Length)
+                {
+                    var frag = Projectiles.FragmentPool.Count > 0 ? Projectiles.FragmentPool.Pop() : new Fragment();
+                    frag.Weapon = launcher.Weapon;
+                    frag.Ai = launcher.Ai;
+                    frag.FactionId = launcher.FactionId;
+                    frag.SceneVersion = launcher.SceneVersion;
+                    frag.AmmoDef = launcher.Weapon.System.AmmoTypes[spawn.AmmoIndex].AmmoDef;
+                    frag.TargetEntity = null;
+                    frag.TargetState = Target.TargetStates.None;
+                    frag.TopEntityId = 0;
+                    frag.TargetPos = Vector3D.Zero;
+                    frag.PrevTargetPos = Vector3D.Zero;
+                    frag.Gravity = Vector3.Zero;
+                    frag.MuzzleId = spawn.MuzzleId;
+                    frag.Origin = spawn.Position;
+                    frag.OriginUp = spawn.OriginUp;
+                    frag.Direction = spawn.Direction;
+                    frag.Velocity = spawn.Velocity;
+                    frag.Depth = spawn.SpawnDepth;
+                    frag.SyncedFrags = 0;
+                    frag.Random = spawn.RandomState;
+                    frag.DoDamage = false;
+                    frag.AcquiredEntity = false;
+                    frag.IgnoreShield = false;
+                    frag.TestModeShot = false;
+                    frag.ManualMode = false;
+                    frag.DummyTargets = null;
+                    frag.FromServer = true;
+                    frag.NetId = spawn.NetId;
+                    frag.TargetInfo = spawn.TargetInfo;
+
+                    var shrapnel = Projectiles.ShrapnelPool.Count > 0 ? Projectiles.ShrapnelPool.Pop() : new Fragments();
+                    shrapnel.Sharpnel.Add(frag);
+                    Projectiles.ShrapnelToSpawn.Add(shrapnel);
+                    return;
+                }
+
                 Log.Line($"ClientAdvProjectileSpawnSync: weapon {spawn.WeaponId} not found or not ready");
                 return;
             }
+
+            Fragment seen;
+            if (!FragmentLaunchers.TryGetValue(spawn.WeaponId, out seen))
+                FragmentLaunchers[spawn.WeaponId] = seen = new Fragment();
+            seen.Weapon = w;
+            seen.Ai = w.Comp.MasterAi;
+            seen.FactionId = w.Comp.Ai.AiOwnerFactionId;
+            seen.SceneVersion = w.Comp.SceneVersion;
 
             if (spawn.AmmoIndex < 0 || spawn.AmmoIndex >= w.System.AmmoTypes.Length)
             {

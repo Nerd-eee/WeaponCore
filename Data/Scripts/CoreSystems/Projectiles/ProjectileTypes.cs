@@ -640,6 +640,12 @@ namespace CoreSystems.Support
                 frag.SyncId = info.AdvSyncId;
                 frag.SyncedFrags = ++info.SyncedFrags;
 
+                if (Session.I.AdvSyncServer && ammoDef.Const.FullSync && info.AdvSyncClients.Count > 0) // (temp fix) we love launcher destroyed desync bugs!!!!
+                {
+                    frag.ParentClients = Session.I.ULongListPool.Get();
+                    frag.ParentClients.AddList(info.AdvSyncClients);
+                }
+
                 frag.Depth = (ushort) (info.SpawnDepth + 1);
 
                 frag.TestModeShot = info.TestModeShot;
@@ -690,7 +696,7 @@ namespace CoreSystems.Support
                 var aDef = frag.AmmoDef;
                 var aConst = aDef.Const;
 
-                if (session.AdvSyncClient && aConst.FullSync)
+                if (session.AdvSyncClient && aConst.FullSync && !frag.FromServer)
                 {
                     session.Projectiles.FragmentPool.Push(frag);
                     continue;
@@ -766,8 +772,20 @@ namespace CoreSystems.Support
                         Packet = spawnPacket,
                         Entity = frag.Weapon.Comp.CoreEntity,
                         HasPooledResource = true,
-                        DeliveredClients = info.AdvSyncClients
+                        DeliveredClients = info.AdvSyncClients,
+                        MustDeliverClients = frag.ParentClients
                     });
+                    frag.ParentClients = null;
+                }
+
+                if (frag.FromServer)
+                {
+                    frag.FromServer = false;
+                    info.AdvSyncId = frag.NetId;
+                    session.ProjectilesByNetId[info.AdvSyncId] = p;
+                    info.ShieldProc = frag.Random;
+                    frag.TargetInfo.ApplyTo(p);
+                    info.AcquiredEntity = !aConst.OverrideTarget && target.TargetState == Target.TargetStates.IsEntity;
                 }
 
                 spawned++;
@@ -813,6 +831,10 @@ namespace CoreSystems.Support
         internal ulong SyncId;
         internal ushort SyncedFrags;
         internal long TopEntityId;
+        internal List<ulong> ParentClients;
+        internal bool FromServer;
+        internal ulong NetId;
+        internal AdvSyncTargetInfo TargetInfo;
 
     }
 
