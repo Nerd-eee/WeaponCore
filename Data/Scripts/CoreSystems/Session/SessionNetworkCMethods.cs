@@ -583,7 +583,7 @@ namespace CoreSystems
             Weapon w;
             if (!WeaponLookUp.TryGetValue(spawn.WeaponId, out w) || w.Comp?.Ai == null || w.Comp.Platform.State != CorePlatform.PlatformState.Ready)
             {
-                Fragment launcher;
+                FragmentLauncher launcher;
                 if (spawn.SpawnDepth > 0 && FragmentLaunchers.TryGetValue(spawn.WeaponId, out launcher) && spawn.AmmoIndex >= 0 && spawn.AmmoIndex < launcher.Weapon.System.AmmoTypes.Length)
                 {
                     var frag = Projectiles.FragmentPool.Count > 0 ? Projectiles.FragmentPool.Pop() : new Fragment();
@@ -626,13 +626,21 @@ namespace CoreSystems
                 return;
             }
 
-            Fragment seen;
-            if (!FragmentLaunchers.TryGetValue(spawn.WeaponId, out seen))
-                FragmentLaunchers[spawn.WeaponId] = seen = new Fragment();
-            seen.Weapon = w;
-            seen.Ai = w.Comp.MasterAi;
-            seen.FactionId = w.Comp.Ai.AiOwnerFactionId;
-            seen.SceneVersion = w.Comp.SceneVersion;
+            if (w.System.SyncedFragmentLifeTime > 0) // make sure launcher is known even if destroyed for any potential fragments for a bit
+            {
+                FragmentLauncher seen;
+                if (!FragmentLaunchers.TryGetValue(spawn.WeaponId, out seen))
+                {
+                    seen = new FragmentLauncher();
+                    FragmentLaunchers[spawn.WeaponId] = seen;
+                }
+
+                seen.ExpireTick = Tick + w.System.SyncedFragmentLifeTime + 600;
+                seen.Weapon = w;
+                seen.Ai = w.Comp.MasterAi;
+                seen.FactionId = w.Comp.Ai.AiOwnerFactionId;
+                seen.SceneVersion = w.Comp.SceneVersion;
+            }
 
             if (spawn.AmmoIndex < 0 || spawn.AmmoIndex >= w.System.AmmoTypes.Length)
             {
@@ -882,7 +890,7 @@ namespace CoreSystems
                     OffsetVel = p.Velocity - velocity,
                     SimDirection = direction,
                     Applied = true,
-                    SpringRate = p.Info.AmmoDef.Const.AltPatchTimeConstants * 0.5 / (Math.Max(30, interval) * StepConst)
+                    SpringRate = p.Info.AmmoDef.Const.AltPatchTimeConstant * 0.5 / (Math.Max(30, interval) * StepConst)
                 };
                 return;
             }

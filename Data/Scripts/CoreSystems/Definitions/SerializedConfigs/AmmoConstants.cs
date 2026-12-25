@@ -379,7 +379,7 @@ namespace CoreSystems.Support
         public readonly double OffsetMinRangeSqr;
         public readonly double FutureIntersectionRange;
         public readonly double ShieldHeatScaler;
-        public readonly double AltPatchTimeConstants;
+        public readonly double AltPatchTimeConstant;
         internal AmmoConstants(WeaponSystem.AmmoType ammo, WeaponDefinition wDef, WeaponSystem system, int ammoIndex)
         {
             AmmoIdxPos = ammoIndex;
@@ -645,7 +645,7 @@ namespace CoreSystems.Support
             PositionPatchWindow = FullSync ? s.PositionPatchWindow : 0;
             PositionUpdateOnRandomize = FullSync && s.PositionUpdateOnRandomize;
             UseAltPositionPatch = FullSync && s.UseAltPositionPatch;
-            AltPatchTimeConstants = s.AltPatchTimeConstants > 0 ? s.AltPatchTimeConstants : 6.0;
+            AltPatchTimeConstant = s.AltPatchTimeConstant > 0 ? s.AltPatchTimeConstant : 6.0;
 
             SyncApproachChanges = FullSync && s.SyncApproachChanges && HasApproaches;
             SyncRandomState = FullSync && s.SyncRandomState;

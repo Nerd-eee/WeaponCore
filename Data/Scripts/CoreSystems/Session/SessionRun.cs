@@ -135,6 +135,20 @@ namespace CoreSystems
             if (Tick3600 && MpActive) 
                 NetReport();
 
+            if (Tick600 && AdvSyncClient)
+            {
+                foreach (var launcher in FragmentLaunchers)
+                {
+                    if (launcher.Value.ExpireTick < Tick)
+                        ExpiredFragmentLaunchers.Add(launcher.Key);
+                }
+
+                for (int i = 0; i < ExpiredFragmentLaunchers.Count; i++)
+                    FragmentLaunchers.Remove(ExpiredFragmentLaunchers[i]);
+
+                ExpiredFragmentLaunchers.Clear();
+            }
+
             if (Tick180) 
                 ProfilePerformance();
 

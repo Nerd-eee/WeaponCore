@@ -765,7 +765,7 @@ namespace CoreSystems.Api
                     [ProtoMember(11)] internal bool SyncRelativeAge;
                     [ProtoMember(12)] internal bool SyncFrags;
                     [ProtoMember(13)] internal bool UseAltPositionPatch;
-                    [ProtoMember(14)] internal float AltPatchTimeConstants;
+                    [ProtoMember(14)] internal float AltPatchTimeConstant;
                 }
 
                 [ProtoContract]

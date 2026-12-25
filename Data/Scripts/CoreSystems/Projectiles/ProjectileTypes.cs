@@ -838,6 +838,15 @@ namespace CoreSystems.Support
 
     }
 
+    internal class FragmentLauncher
+    {
+        internal Weapon Weapon;
+        internal Ai Ai;
+        internal long FactionId;
+        internal int SceneVersion;
+        internal long ExpireTick;
+    }
+
     public struct ApproachDebug
     {
         public ApproachConstants Approach;
